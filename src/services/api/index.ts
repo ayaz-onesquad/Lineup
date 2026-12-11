@@ -44,3 +44,7 @@ export {
 // Session security / audit API
 export { sessionSecurityApi } from './sessionSecurity'
 export { leadIntakeSettingsApi } from './leadIntakeSettings'
+
+// Streaks (daily accountability check-ins)
+export { streaksApi, type StreakProfile } from './streaks'
+export { userNotificationsApi } from './userNotifications'

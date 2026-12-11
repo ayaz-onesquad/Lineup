@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryCache, QueryClient, QueryClientProvider, MutationCache } from '@tanstack/react-query'
+import { reportError } from '@/lib/errorReporting'
 import { Toaster } from '@/components/ui/toaster'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider } from '@/components/providers/AuthProvider'
@@ -47,6 +48,7 @@ import { FinancialsPage } from '@/pages/financials/FinancialsPage'
 import { FinancialEntryDetailPage } from '@/pages/financials/FinancialEntryDetailPage'
 import { CompetitorsPage, CompetitorDetailPage } from '@/pages/competitors'
 import { LeadGeneratorPage } from '@/pages/lead-generator'
+import { StreaksPage, StreakDetailPage } from '@/pages/streaks'
 
 // Client Portal
 import { PortalLoginPage } from '@/pages/portal/PortalLoginPage'
@@ -60,6 +62,7 @@ import { AdminTenantDetailPage } from '@/pages/admin/AdminTenantDetailPage'
 import { SupportDashboardPage } from '@/pages/admin/SupportDashboardPage'
 import { AdminNotificationsPage } from '@/pages/admin/AdminNotificationsPage'
 import { AdminNotificationLogPage } from '@/pages/admin/AdminNotificationLogPage'
+import { AdminErrorsPage } from '@/pages/admin/AdminErrorsPage'
 
 // Support Tickets
 import { MyTicketsPage } from '@/pages/tickets/MyTicketsPage'
@@ -74,8 +77,22 @@ import { AdminLayout } from '@/components/layouts/AdminLayout'
 import { AuthGuard } from '@/components/guards/AuthGuard'
 import { TenantGuard } from '@/components/guards/TenantGuard'
 import { AdminGuard } from '@/components/guards/AdminGuard'
+import { InternalGuard } from '@/components/guards/InternalGuard'
 
+// Every failed query and mutation is reported, which is where Supabase errors
+// (RLS denials, constraint violations, missing tables) surface. Pages still
+// show their own toast or error state; this only records it.
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error, query) =>
+      reportError(error, { context: { kind: 'query', queryKey: query.queryKey.slice(0, 4) } }),
+  }),
+  mutationCache: new MutationCache({
+    onError: (error, _variables, _context, mutation) =>
+      reportError(error, {
+        context: { kind: 'mutation', mutationKey: mutation.options.mutationKey ?? null },
+      }),
+  }),
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minutes
@@ -145,6 +162,10 @@ function App() {
                   Readable by the whole tenant; confidentiality enforced by RLS. */}
               <Route path="/company-documents" element={<CompanyDocumentsPage />} />
               <Route path="/company-documents/:documentId" element={<CompanyDocumentDetailPage />} />
+              {/* Streaks - internal team members only (client users are sent to
+                  the portal; RLS returns nothing to them anyway). */}
+              <Route path="/streaks" element={<InternalGuard><StreaksPage /></InternalGuard>} />
+              <Route path="/streaks/:streakId" element={<InternalGuard><StreakDetailPage /></InternalGuard>} />
               <Route path="/notes" element={<NotesPage />} />
               <Route path="/notes/:noteId" element={<NoteDetailPage />} />
               <Route path="/discussions" element={<DiscussionsPage />} />
@@ -195,6 +216,7 @@ function App() {
               <Route path="/admin/support" element={<SupportDashboardPage />} />
               <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
               <Route path="/admin/notifications/log" element={<AdminNotificationLogPage />} />
+              <Route path="/admin/errors" element={<AdminErrorsPage />} />
             </Route>
 
               {/* Redirects */}

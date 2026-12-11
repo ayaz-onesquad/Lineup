@@ -32,6 +32,7 @@ export function Sidebar() {
     // Role check
     if (item.requiredRole === 'org_admin' && !isAdmin) return false
     if (item.requiredRole === 'sys_admin' && role !== 'sys_admin') return false
+    if (item.requiredRole === 'internal' && !(isAdmin || role === 'org_user')) return false
     // Search filter
     if (search && !item.label.toLowerCase().includes(search.toLowerCase())) return false
     return true

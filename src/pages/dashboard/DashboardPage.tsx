@@ -7,6 +7,7 @@ import {
 } from '@/hooks'
 import { DiscussionView } from '@/components/shared/DiscussionView'
 import { AssignedByMeWidget } from '@/components/dashboard/AssignedByMeWidget'
+import { MyStreaksCard } from '@/components/streaks/MyStreaksCard'
 import { StatTile } from '@/components/shared/StatTile'
 import { useAuthStore, useTenantStore } from '@/stores'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -1070,6 +1071,9 @@ export function DashboardPage() {
           onClick={() => openDrillDown('requirements', 'My Requirements')}
         />
       </div>
+
+      {/* Daily check-in (Streaks). Renders nothing for client users. */}
+      <MyStreaksCard />
 
       {/* KPI Drill-down Modal */}
       <KpiDrillDownModal

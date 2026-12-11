@@ -20,6 +20,7 @@ export function MobileSidebar() {
   const visibleItems = NAV_ITEMS.filter((item) => {
     if (item.requiredRole === 'org_admin' && !isAdmin) return false
     if (item.requiredRole === 'sys_admin' && role !== 'sys_admin') return false
+    if (item.requiredRole === 'internal' && !(isAdmin || role === 'org_user')) return false
     return true
   })
 

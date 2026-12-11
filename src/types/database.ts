@@ -12,6 +12,8 @@ export interface UserProfile {
   last_name?: string
   full_name: string
   avatar_url?: string
+  /** IANA timezone (migration 075). null = UTC. Drives streak day boundaries. */
+  timezone?: string | null
   role?: UserRole
   created_at: string
   updated_at: string
@@ -1688,3 +1690,282 @@ export type UpdateLeadIntakeSettingsInput = Pick<
   | 'notify_on_new_leads'
   | 'confirm_to_contact'
 >
+
+// ============================================================================
+// In-app notifications (migration 075)
+// ============================================================================
+
+export type UserNotificationType =
+  | 'streak_reminder'
+  | 'streak_last_call'
+  | 'streak_nudge'
+  | 'streak_milestone'
+  | 'streak_team_milestone'
+
+export interface UserNotification {
+  id: string
+  display_id: number
+  tenant_id: string
+  user_id: string
+  type: UserNotificationType
+  title: string
+  body: string | null
+  /** In-app route, e.g. /streaks/<id> */
+  link: string | null
+  entity_type: string | null
+  entity_id: string | null
+  data: Record<string, unknown>
+  read_at: string | null
+  created_at: string
+  created_by: string | null
+  updated_at: string
+  updated_by: string | null
+  deleted_at: string | null
+}
+
+// ============================================================================
+// Streaks (migrations 076, 077) - spec: .planning/STREAKS-BUILD-PLAN.md
+// ============================================================================
+
+export type StreakFrequency = 'daily'
+export type StreakVisibility = 'members' | 'admins'
+export type StreakStatus = 'active' | 'paused' | 'archived'
+/** Stored day status. */
+export type StreakDayStatus = 'open' | 'completed' | 'missed' | 'restored'
+/** Derived in the UI, never stored (spec 3.6). */
+export type StreakDayUiState = 'done' | 'due' | 'at_risk' | 'in_grace' | 'missed' | 'restored'
+export type StreakEntrySource = 'app' | 'email'
+
+export interface Streak {
+  id: string
+  display_id: number
+  tenant_id: string
+  title: string
+  /** Rich text HTML (sanitize before render) */
+  description: string | null
+  frequency: StreakFrequency
+  grace_minutes: number
+  /** 'HH:MM:SS', member's local time */
+  default_reminder_time: string
+  last_call_enabled: boolean
+  min_entry_chars: number
+  visibility: StreakVisibility
+  team_threshold_pct: number
+  /** YYYY-MM-DD */
+  start_date: string
+  status: StreakStatus
+  paused_at: string | null
+  resumed_at: string | null
+  archived_at: string | null
+  team_current_count: number
+  team_best_count: number
+  team_last_qualified_date: string | null
+  created_at: string
+  created_by: string | null
+  updated_at: string
+  updated_by: string | null
+  deleted_at: string | null
+}
+
+export interface StreakMember {
+  id: string
+  display_id: number
+  tenant_id: string
+  streak_id: string
+  user_id: string
+  /** 'HH:MM:SS' or null = streak default */
+  reminder_time_override: string | null
+  reminders_enabled: boolean
+  joined_on: string
+  removed_at: string | null
+  current_count: number
+  best_count: number
+  last_completed_date: string | null
+  created_at: string
+  created_by: string | null
+  updated_at: string
+  updated_by: string | null
+  deleted_at: string | null
+}
+
+export interface StreakDay {
+  id: string
+  display_id: number
+  tenant_id: string
+  streak_id: string
+  member_id: string
+  user_id: string
+  /** Member's local date, YYYY-MM-DD */
+  period_date: string
+  timezone: string
+  opens_at: string
+  due_at: string
+  closes_at: string
+  status: StreakDayStatus
+  completed_at: string | null
+  completed_via: StreakEntrySource | null
+  reminder_sent_at: string | null
+  last_call_sent_at: string | null
+  restored_by: string | null
+  restored_at: string | null
+  restore_reason: string | null
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+}
+
+export interface StreakEntry {
+  id: string
+  display_id: number
+  tenant_id: string
+  streak_day_id: string
+  streak_id: string
+  user_id: string
+  /** Sanitized rich text HTML */
+  content: string
+  plain_text_length: number
+  source: StreakEntrySource
+  email_message_id: string | null
+  edited_at: string | null
+  created_at: string
+  created_by: string | null
+  updated_at: string
+  deleted_at: string | null
+}
+
+export interface StreakMilestone {
+  id: string
+  display_id: number
+  tenant_id: string
+  streak_id: string
+  /** null = team milestone */
+  member_id: string | null
+  user_id: string | null
+  milestone_value: number
+  achieved_on: string
+  celebrated_at: string | null
+  created_at: string
+}
+
+export interface StreakNudge {
+  id: string
+  tenant_id: string
+  streak_id: string
+  from_user_id: string
+  to_user_id: string
+  period_date: string
+  created_at: string
+}
+
+/** Arguments of the streak_create RPC. */
+export interface CreateStreakInput {
+  p_tenant_id: string
+  p_title: string
+  p_description?: string | null
+  /** auth user ids; omit for "just me" */
+  p_member_user_ids?: string[]
+  p_grace_minutes?: number
+  p_default_reminder_time?: string
+  p_last_call_enabled?: boolean
+  p_min_entry_chars?: number
+  p_visibility?: StreakVisibility
+  p_team_threshold_pct?: number
+  p_start_date?: string
+}
+
+/** Settings editable in place on the streaks table (column grants, migration 076). */
+export type UpdateStreakSettingsInput = Partial<
+  Pick<
+    Streak,
+    | 'title'
+    | 'description'
+    | 'grace_minutes'
+    | 'default_reminder_time'
+    | 'last_call_enabled'
+    | 'min_entry_chars'
+    | 'visibility'
+    | 'team_threshold_pct'
+  >
+>
+
+/** Result of the streak_log_entry RPC. */
+export interface StreakLogEntryResult {
+  entry_id: string
+  day_id: string
+  period_date: string
+  day_status: StreakDayStatus
+  closes_at: string
+  current_count: number
+  best_count: number
+  uncelebrated_milestones: { id: string; value: number }[]
+}
+
+export interface StreakMemberWithProfile extends StreakMember {
+  profile: Pick<UserProfile, 'user_id' | 'full_name' | 'first_name' | 'last_name' | 'avatar_url' | 'timezone'> | null
+}
+
+/** The review section of a streak (Phase 5): the last 30 days and earned milestones. */
+export interface StreakReview {
+  /** Every member's days from `from` (YYYY-MM-DD) on, removed members included */
+  days: StreakDay[]
+  /** Member and team milestones (team: member_id null), ascending */
+  milestones: StreakMilestone[]
+  /** user_ids the caller has nudged for their current day */
+  nudgedUserIds: string[]
+  from: string
+}
+
+/** An entry in the review timeline, with the day it counts for. */
+export interface StreakTimelineEntry extends StreakEntry {
+  period_date: string
+  /** The membership the day belongs to (a re-added member has a new one) */
+  member_id: string
+}
+
+export interface StreakTimelineFilters {
+  userId?: string | null
+  /** YYYY-MM-DD, inclusive */
+  from?: string | null
+  to?: string | null
+}
+
+/** A single member-day for the Quick-View panel. */
+export interface StreakDayDetail {
+  day: StreakDay
+  streak: Pick<Streak, 'id' | 'title' | 'visibility' | 'tenant_id' | 'status'>
+  profile: StreakMemberWithProfile['profile']
+  entries: StreakEntry[]
+  restored_by_name: string | null
+}
+
+/** One of the caller's active streaks, with what the check-in needs (Phase 4). */
+export interface StreakCheckIn {
+  streak: StreakWithSummary
+  /** The caller's own membership */
+  member: StreakMemberWithProfile
+  /** The caller's days whose window is open now (yesterday in grace, today), oldest first */
+  openDays: StreakDay[]
+  /** The caller's live entries on those days, oldest first */
+  entries: StreakEntry[]
+  /** Milestone values the caller has earned on this streak, ascending */
+  milestones: number[]
+}
+
+/** A milestone the caller earned but has not been shown yet. */
+export interface StreakMilestoneToCelebrate extends StreakMilestone {
+  streak_title: string
+}
+
+/** A streak with what the overview grid and detail header need. */
+export interface StreakWithSummary extends Streak {
+  /** Active members (removed_at IS NULL) */
+  members: StreakMemberWithProfile[]
+  /** Members removed earlier; their history stays visible */
+  removed_members: StreakMemberWithProfile[]
+  /** Each active member's current local day (opens_at <= now < due_at) */
+  today: {
+    logged: number
+    total: number
+    days: Pick<StreakDay, 'id' | 'user_id' | 'member_id' | 'period_date' | 'status' | 'due_at' | 'closes_at' | 'timezone'>[]
+  }
+}

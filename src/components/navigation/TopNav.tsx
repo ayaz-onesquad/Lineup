@@ -27,6 +27,7 @@ import { authApi } from '@/services/api'
 import { SubmitTicketDialog } from '@/components/shared/SubmitTicketDialog'
 import { GlobalSearch } from '@/components/shared/GlobalSearch'
 import { MobileSidebar } from './MobileSidebar'
+import { NotificationBell } from './NotificationBell'
 
 export function TopNav() {
   const navigate = useNavigate()
@@ -85,6 +86,9 @@ export function TopNav() {
 
         {/* Right Section */}
         <div className="flex items-center gap-2 sm:gap-4">
+          {/* In-app notifications (nudges, milestones, reminders) */}
+          <NotificationBell />
+
           {/* Submit Ticket Button - Icon only on mobile */}
           <Button
             variant="ghost"

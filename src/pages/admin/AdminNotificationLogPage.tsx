@@ -33,7 +33,9 @@ import {
   ChevronDown,
   ChevronUp,
   RefreshCw,
+  Eye,
 } from 'lucide-react'
+import { EmailLogDetailSheet } from '@/components/shared/EmailLogDetailSheet'
 import { Breadcrumbs } from '@/components/shared/Breadcrumbs'
 import {
   useNotificationLogStats,
@@ -63,6 +65,8 @@ export function AdminNotificationLogPage() {
 
   // Expanded failed rows state
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
+  // The email opened in the side panel
+  const [openLog, setOpenLog] = useState<NotificationSendLogWithTenant | null>(null)
 
   // Build filters object
   const filters: NotificationLogFilters = useMemo(
@@ -360,7 +364,9 @@ export function AdminNotificationLogPage() {
                   <TableHead>Trigger</TableHead>
                   <TableHead className="hidden lg:table-cell">Tenant</TableHead>
                   <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="w-[40px]"></TableHead>
+                  <TableHead className="w-[88px]">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -370,6 +376,7 @@ export function AdminNotificationLogPage() {
                     log={log}
                     isExpanded={expandedRows.has(log.id)}
                     onToggleExpand={() => toggleRowExpansion(log.id)}
+                    onOpen={() => setOpenLog(log)}
                     formatTimestamp={formatTimestamp}
                     truncateText={truncateText}
                   />
@@ -410,6 +417,8 @@ export function AdminNotificationLogPage() {
           </>
         )}
       </Card>
+
+      <EmailLogDetailSheet log={openLog} onOpenChange={open => !open && setOpenLog(null)} />
     </div>
   )
 }
@@ -455,6 +464,7 @@ interface LogRowProps {
   log: NotificationSendLogWithTenant
   isExpanded: boolean
   onToggleExpand: () => void
+  onOpen: () => void
   formatTimestamp: (sentAt: string | null, createdAt: string) => string
   truncateText: (text: string, maxLength: number) => string
 }
@@ -463,6 +473,7 @@ function LogRow({
   log,
   isExpanded,
   onToggleExpand,
+  onOpen,
   formatTimestamp,
   truncateText,
 }: LogRowProps) {
@@ -472,11 +483,8 @@ function LogRow({
   return (
     <>
       <TableRow
-        className={cn(
-          isFailed && 'bg-red-50/50',
-          hasError && 'cursor-pointer hover:bg-muted/50'
-        )}
-        onClick={() => hasError && onToggleExpand()}
+        className={cn('cursor-pointer hover:bg-muted/50', isFailed && 'bg-red-50/50')}
+        onClick={onOpen}
       >
         <TableCell className="font-mono text-xs">
           {formatTimestamp(log.sent_at, log.created_at)}
@@ -522,15 +530,35 @@ function LogRow({
           )}
         </TableCell>
         <TableCell>
-          {hasError && (
-            <Button variant="ghost" size="icon" className="h-8 w-8">
-              {isExpanded ? (
-                <ChevronUp className="h-4 w-4" />
-              ) : (
-                <ChevronDown className="h-4 w-4" />
-              )}
+          <div className="flex items-center justify-end gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 coarse:h-11 coarse:w-11"
+              aria-label="View email"
+              title="View email"
+              onClick={e => {
+                e.stopPropagation()
+                onOpen()
+              }}
+            >
+              <Eye className="h-4 w-4" />
             </Button>
-          )}
+            {hasError && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 coarse:h-11 coarse:w-11"
+                aria-label={isExpanded ? 'Hide error' : 'Show error'}
+                onClick={e => {
+                  e.stopPropagation()
+                  onToggleExpand()
+                }}
+              >
+                {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </Button>
+            )}
+          </div>
         </TableCell>
       </TableRow>
       {isExpanded && hasError && (
