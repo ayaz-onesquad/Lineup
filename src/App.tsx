@@ -48,6 +48,7 @@ import { FinancialsPage } from '@/pages/financials/FinancialsPage'
 import { FinancialEntryDetailPage } from '@/pages/financials/FinancialEntryDetailPage'
 import { CompetitorsPage, CompetitorDetailPage } from '@/pages/competitors'
 import { LeadGeneratorPage } from '@/pages/lead-generator'
+import { StreaksPage, StreakDetailPage } from '@/pages/streaks'
 
 // Client Portal
 import { PortalLoginPage } from '@/pages/portal/PortalLoginPage'
@@ -76,6 +77,7 @@ import { AdminLayout } from '@/components/layouts/AdminLayout'
 import { AuthGuard } from '@/components/guards/AuthGuard'
 import { TenantGuard } from '@/components/guards/TenantGuard'
 import { AdminGuard } from '@/components/guards/AdminGuard'
+import { InternalGuard } from '@/components/guards/InternalGuard'
 
 // Every failed query and mutation is reported, which is where Supabase errors
 // (RLS denials, constraint violations, missing tables) surface. Pages still
@@ -160,6 +162,10 @@ function App() {
                   Readable by the whole tenant; confidentiality enforced by RLS. */}
               <Route path="/company-documents" element={<CompanyDocumentsPage />} />
               <Route path="/company-documents/:documentId" element={<CompanyDocumentDetailPage />} />
+              {/* Streaks - internal team members only (client users are sent to
+                  the portal; RLS returns nothing to them anyway). */}
+              <Route path="/streaks" element={<InternalGuard><StreaksPage /></InternalGuard>} />
+              <Route path="/streaks/:streakId" element={<InternalGuard><StreakDetailPage /></InternalGuard>} />
               <Route path="/notes" element={<NotesPage />} />
               <Route path="/notes/:noteId" element={<NoteDetailPage />} />
               <Route path="/discussions" element={<DiscussionsPage />} />

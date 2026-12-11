@@ -137,6 +137,14 @@ export interface NotificationSendLog {
   created_at: string
 }
 
+/** The stored content of a logged email (migration 080); null for rows logged earlier. */
+export interface NotificationSendLogContent {
+  id: string
+  from_address: string | null
+  body_html: string | null
+  body_text: string | null
+}
+
 export interface NotificationSendLogWithTenant extends NotificationSendLog {
   tenants?: {
     name: string

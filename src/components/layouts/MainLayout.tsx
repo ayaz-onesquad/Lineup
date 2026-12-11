@@ -4,6 +4,7 @@ import { Sidebar } from '@/components/navigation/Sidebar'
 import { TopNav } from '@/components/navigation/TopNav'
 import { DetailPanel } from '@/components/shared/DetailPanel'
 import { CreateModal } from '@/components/shared/CreateModal'
+import { StreakMilestoneCelebration } from '@/components/streaks/StreakMilestoneCelebration'
 import { useUIStore } from '@/stores'
 
 export function MainLayout() {
@@ -68,6 +69,7 @@ export function MainLayout() {
 
       {/* Create Modal */}
       <CreateModal />
+      <StreakMilestoneCelebration />
     </div>
   )
 }

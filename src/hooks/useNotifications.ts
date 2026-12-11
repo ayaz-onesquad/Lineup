@@ -250,6 +250,18 @@ export function useNotificationLog(filters: NotificationLogFilters, page: number
 }
 
 /**
+ * The stored body of one logged email (fetched when its row is opened)
+ */
+export function useNotificationLogContent(id: string | null) {
+  return useQuery({
+    queryKey: ['notification-log', 'detail', id],
+    queryFn: () => notificationsApi.getNotificationLogContent(id as string),
+    enabled: !!id,
+    staleTime: 1000 * 60 * 10,
+  })
+}
+
+/**
  * Get distinct trigger keys for filter dropdown
  */
 export function useNotificationLogTriggerKeys() {

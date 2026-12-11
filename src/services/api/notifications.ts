@@ -15,6 +15,7 @@ import type {
   NotificationLogPage,
   NotificationSendLogWithTenant,
   TenantNotificationLogStats,
+  NotificationSendLogContent,
 } from '@/types/notifications'
 
 export const notificationsApi = {
@@ -335,6 +336,20 @@ export const notificationsApi = {
   /**
    * Get paginated notification send log with filters
    */
+  /**
+   * The stored content of one logged email. Loaded on demand so the list stays light.
+   */
+  getNotificationLogContent: async (id: string): Promise<NotificationSendLogContent | null> => {
+    const { data, error } = await supabase
+      .from('notification_send_log')
+      .select('id, from_address, body_html, body_text')
+      .eq('id', id)
+      .maybeSingle()
+
+    if (error) throw error
+    return data
+  },
+
   getNotificationLog: async (
     filters: NotificationLogFilters,
     page: number = 1,
@@ -347,7 +362,10 @@ export const notificationsApi = {
     // Build base query with tenant join
     let query = supabase
       .from('notification_send_log')
-      .select('*, tenants(name)', { count: 'exact' })
+      .select(
+        'id, tenant_id, trigger_key, recipient_email, subject, status, error_message, sent_at, created_at, tenants(name)',
+        { count: 'exact' }
+      )
 
     // Apply filters
     if (filters.status) {
@@ -396,7 +414,8 @@ export const notificationsApi = {
     const totalPages = Math.ceil(totalCount / pageSize)
 
     return {
-      data: (data || []) as NotificationSendLogWithTenant[],
+      // tenants(name) is a many-to-one join: one object at runtime, typed as an array by supabase-js.
+      data: (data || []) as unknown as NotificationSendLogWithTenant[],
       totalCount,
       page,
       pageSize,

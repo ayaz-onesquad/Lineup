@@ -119,6 +119,66 @@ export async function installSupabaseMock(context: BrowserContext, supabaseUrl: 
       estimated_value: 125000,
     })
   )
+  // Streaks: real column shapes so the overview grid and detail page render.
+  const STREAK = MOCK_IDS.generic(12)
+  const streakSettings = {
+    frequency: 'daily', start_date: day(-20), grace_minutes: 120, default_reminder_time: '20:00:00',
+    last_call_enabled: true, min_entry_chars: 0, visibility: 'members', team_threshold_pct: 100,
+    status: 'active', paused_at: null, resumed_at: null, archived_at: null,
+    team_current_count: 12, team_best_count: 31, team_last_completed_date: day(-1),
+  }
+  tables.streaks = [0, 1, 2].map((i) =>
+    row(i === 0 ? STREAK : U(980 + i), i, { ...streakSettings, status: ['active', 'active', 'paused'][i] })
+  )
+  tables.streak_members = [0, 1, 2].map((i) =>
+    row(U(985 + i), i, {
+      streak_id: STREAK, user_id: i === 0 ? USER : U(990 + i), joined_on: day(-20), removed_at: null,
+      current_count: 12 - i, best_count: 31, last_completed_date: day(-1),
+      reminder_time_override: i === 1 ? '07:30:00' : null, reminders_enabled: true,
+    })
+  )
+  tables.streak_days = tables.streak_members.map((m, i) =>
+    row(U(993 + i), i, {
+      streak_id: STREAK, member_id: m.id, user_id: m.user_id, period_date: day(0), timezone: 'America/Chicago',
+      opens_at: new Date(Date.now() - 6 * 36e5).toISOString(), due_at: new Date(Date.now() + 18 * 36e5).toISOString(),
+      closes_at: new Date(Date.now() + 20 * 36e5).toISOString(), status: i === 0 ? 'completed' : 'open',
+    })
+  )
+  // Make the first member's day open so the card shows "Log today" with time left.
+  tables.streak_days[0] = { ...tables.streak_days[0], status: 'open' }
+  // Two weeks of history for the review grid (one miss, one restore).
+  const PAST = ['completed', 'completed', 'missed', 'completed', 'restored', 'completed', 'completed']
+  tables.streak_members.forEach((m, mi) => {
+    for (let k = 1; k <= 14; k++) {
+      const st = PAST[(k + mi) % PAST.length]
+      tables.streak_days.push(row(U(2000 + mi * 20 + k), k, {
+        streak_id: STREAK, member_id: m.id, user_id: m.user_id, period_date: day(-k), timezone: 'America/Chicago',
+        opens_at: new Date(Date.now() - (k * 24 + 6) * 36e5).toISOString(),
+        due_at: new Date(Date.now() - (k * 24 - 18) * 36e5).toISOString(),
+        closes_at: new Date(Date.now() - (k * 24 - 20) * 36e5).toISOString(),
+        status: st, restore_reason: st === 'restored' ? 'Reminder emails were down' : null,
+      }))
+    }
+  })
+  tables.streak_entries = [1, 2, 3].map((k) =>
+    row(U(2100 + k), k, {
+      streak_id: STREAK, streak_day_id: U(2000 + k), user_id: U(990 + (k % 3)), source: k === 2 ? 'email' : 'app',
+      content: '<p>Shipped the onboarding flow for the Northwind portal and reviewed three pull requests with the team.</p>',
+      edited_at: null, streak_days: { period_date: day(-k) },
+    })
+  )
+  tables.streak_nudges = []
+  tables.user_notifications = [
+    row(U(2200), 0, { type: 'streak_nudge', title: 'Alexandria Montgomery-Wellington nudged you', body: `Log today for ${LONG} — deliverable 1`, link: `/streaks/${STREAK}?log=1`, read_at: null }),
+    row(U(2201), 1, { type: 'streak_team_milestone', title: 'Team streak: 30 days!', body: 'Everyone kept it going for 30 days.', link: `/streaks/${STREAK}`, read_at: day(-1) }),
+  ]
+  // Nothing waiting to be celebrated (the celebration dialog would cover every page).
+  tables.streak_milestones = [
+    row(U(2300), 0, { streak_id: STREAK, member_id: U(985), user_id: USER, milestone_value: 3, celebrated_at: day(-5) }),
+    row(U(2301), 1, { streak_id: STREAK, member_id: U(985), user_id: USER, milestone_value: 7, celebrated_at: day(-2) }),
+    row(U(2302), 2, { streak_id: STREAK, member_id: null, user_id: null, milestone_value: 7, celebrated_at: null }),
+  ]
+  tables.user_profiles = [profile, ...[1, 2].map((i) => ({ ...profile, id: U(995 + i), user_id: U(990 + i), full_name: `Alexandria Montgomery-Wellington ${i}`, timezone: 'Europe/London' }))]
   tables.company_document_access_log = [0, 1].map((i) => row(U(970 + i), i, { action: 'viewed' }))
   tables.my_work_items = [
     ...tables.sets.map((s) => ({ ...s, item_type: 'set' })),
