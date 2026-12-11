@@ -22,7 +22,7 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? ''
 const LIST_PAGES = [
   '/dashboard', '/clients', '/projects', '/phases', '/sets', '/pitches', '/requirements',
   '/contacts', '/leads', '/competitors', '/documents', '/company-documents', '/notes',
-  '/discussions', '/financials', '/passwords', '/templates', '/my-tickets',
+  '/discussions', '/financials', '/passwords', '/templates', '/my-tickets', '/streaks',
   '/settings', '/settings/team', '/settings/security', '/settings/notifications', '/settings/document-catalog',
 ]
 
@@ -41,6 +41,7 @@ const DETAIL_PAGES = [
   `/financials/${MOCK_IDS.generic(9)}`,
   `/passwords/${MOCK_IDS.generic(10)}`,
   `/company-documents/${MOCK_IDS.generic(11)}`,
+  `/streaks/${MOCK_IDS.generic(12)}`,
 ]
 
 const WIDTHS = [

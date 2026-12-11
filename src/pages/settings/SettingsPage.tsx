@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -13,9 +13,12 @@ import {
   FormControl,
   FormField,
   FormItem,
+  FormDescription,
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
+import { SearchableSelect } from '@/components/ui/searchable-select'
+import { browserTimezone, timezoneOptions } from '@/lib/streaks'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { User, Building2, Shield, ChevronRight, Key, Loader2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -27,6 +30,8 @@ import { LeadNotificationSettingsCard } from '@/components/settings/LeadNotifica
 const profileSchema = z.object({
   first_name: z.string().min(1, 'First name is required'),
   last_name: z.string().min(1, 'Last name is required'),
+  // Used for streak days and reminder times. Validated again by the database.
+  timezone: z.string().min(1, 'Timezone is required'),
 })
 
 type ProfileForm = z.infer<typeof profileSchema>
@@ -45,8 +50,10 @@ export function SettingsPage() {
     defaultValues: {
       first_name: profile?.first_name || '',
       last_name: profile?.last_name || '',
+      timezone: profile?.timezone || browserTimezone(),
     },
   })
+  const tzOptions = useMemo(() => timezoneOptions(), [])
 
   // Reset form when profile loads/changes
   useEffect(() => {
@@ -54,6 +61,7 @@ export function SettingsPage() {
       form.reset({
         first_name: profile.first_name || '',
         last_name: profile.last_name || '',
+        timezone: profile.timezone || browserTimezone(),
       })
     }
   }, [profile?.id, form])
@@ -71,6 +79,7 @@ export function SettingsPage() {
         first_name: firstName,
         last_name: lastName,
         full_name: fullName,
+        timezone: data.timezone,
       })
 
       // Update authStore so rest of app reflects change immediately
@@ -169,6 +178,33 @@ export function SettingsPage() {
                   )}
                 />
               </div>
+
+              <FormField
+                control={form.control}
+                name="timezone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Timezone <span className="text-red-500">*</span></FormLabel>
+                    <FormControl>
+                      <SearchableSelect
+                        options={tzOptions}
+                        value={field.value}
+                        onValueChange={v => field.onChange(v || '')}
+                        placeholder="Choose your timezone"
+                        searchPlaceholder="Search timezones..."
+                        aria-label="Timezone"
+                        error={!!form.formState.errors.timezone}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {profile?.timezone
+                        ? 'Your streak days and reminder times follow this timezone.'
+                        : `Not saved yet. We suggested ${browserTimezone()} from this device; save to use it for streaks.`}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
               <div>
                 <FormLabel>Email</FormLabel>

@@ -125,7 +125,8 @@ async function logNotification(
   payload: NotificationPayload,
   subject: string,
   status: 'sent' | 'failed',
-  errorMessage: string | null
+  errorMessage: string | null,
+  content?: { from?: string | null; html?: string | null }
 ): Promise<string | null> {
   const { data, error } = await supabase
     .from('notification_send_log')
@@ -137,6 +138,9 @@ async function logNotification(
       status: status,
       error_message: errorMessage,
       sent_at: new Date().toISOString(),
+      // What was sent, so SysAdmin > Notifications can show it (migration 080).
+      from_address: content?.from ?? null,
+      body_html: content?.html ?? null,
     })
     .select('id')
     .single()
@@ -338,7 +342,8 @@ serve(async (req: Request): Promise<Response> => {
         payload,
         renderedSubject,
         'failed',
-        'Email sender not configured. Set up sender in SysAdmin > Notifications.'
+        'Email sender not configured. Set up sender in SysAdmin > Notifications.',
+        { html: renderedHtml }
       )
 
       const result: NotificationResult = {
@@ -364,7 +369,8 @@ serve(async (req: Request): Promise<Response> => {
       payload,
       renderedSubject,
       sendResult.success ? 'sent' : 'failed',
-      sendResult.success ? null : (sendResult.error ?? 'Unknown error')
+      sendResult.success ? null : (sendResult.error ?? 'Unknown error'),
+      { from: `${emailConfig.from_name} <${emailConfig.from_email}>`, html: renderedHtml }
     )
 
     // Step 8: Return result

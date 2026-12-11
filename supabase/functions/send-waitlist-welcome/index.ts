@@ -383,6 +383,9 @@ serve(async (req: Request): Promise<Response> => {
       status: sendResult.success ? 'sent' : 'failed',
       error_message: sendResult.error ?? null,
       sent_at: new Date().toISOString(),
+      // What was sent, so SysAdmin > Notifications can show it (migration 080).
+      from_address: `${emailConfig.from_name} <${emailConfig.from_email}>`,
+      body_html: renderedHtml,
     })
 
     if (sendResult.success) {

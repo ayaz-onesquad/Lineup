@@ -13,6 +13,8 @@ import { PhaseDetail } from '@/components/details/PhaseDetail'
 import { SetDetail } from '@/components/details/SetDetail'
 import { RequirementDetail } from '@/components/details/RequirementDetail'
 import { CompanyDocumentDetail } from '@/components/details/CompanyDocumentDetail'
+import { StreakDetail } from '@/components/details/StreakDetail'
+import { StreakDayDetail } from '@/components/details/StreakDayDetail'
 
 export function DetailPanel() {
   const { detailPanel, closeDetailPanel } = useUIStore()
@@ -34,6 +36,10 @@ export function DetailPanel() {
         return <RequirementDetail id={entityId} />
       case 'company_document':
         return <CompanyDocumentDetail id={entityId} />
+      case 'streak':
+        return <StreakDetail id={entityId} />
+      case 'streak_day':
+        return <StreakDayDetail id={entityId} />
       default:
         return null
     }

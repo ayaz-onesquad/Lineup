@@ -5,13 +5,13 @@
 See: .planning/PROJECT.md (updated 2026-02-15)
 
 **Core value:** Hierarchical flow (Client -> Project -> Phase -> Set -> Pitch -> Requirement) with automatic Eisenhower prioritization and built-in client portal
-**Current focus:** v2.1 Stability & Features — Phase 6 (High Priority Features)
+**Current focus:** Streaks milestone — Phase 17 (hardening and acceptance): automated checks pass; acceptance walkthrough with Ayaz pending
 
 ## Current Position
 
-Milestone: v2.1 Stability & Features — COMPLETE
-Status: Phase 8 COMPLETE - Quality improvements
-Last activity: 2026-05-28 - Completed Quick Task 03 (Leads Data Model Investigation)
+Milestone: Streaks (Phases 9-17) — IN PROGRESS
+Status: Phase 17 - hardening done (migration 082 applied); waiting on the acceptance walkthrough
+Last activity: 2026-12-11 - Streaks hardening; see .planning/phases/17-streaks-hardening/17-SUMMARY.md
 
 Progress: 9/9 plans (v2.1)
 

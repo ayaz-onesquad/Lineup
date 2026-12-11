@@ -21,6 +21,7 @@ import {
   Swords,
   Zap,
   Bell,
+  Flame,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -31,7 +32,8 @@ export interface NavItem {
   path: string
   icon: LucideIcon
   group: NavGroup
-  requiredRole?: 'org_admin' | 'sys_admin'
+  /** 'internal' = org_admin, org_user or sys_admin (never client_user) */
+  requiredRole?: 'org_admin' | 'sys_admin' | 'internal'
   exact?: boolean
 }
 
@@ -43,6 +45,8 @@ export const NAV_ITEMS: NavItem[] = [
   // Command Center
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, group: 'Command Center', exact: true },
   { label: 'Pipeline', path: '/leads', icon: Target, group: 'Command Center' },
+  // Daily check-ins for the team. Never shown to client users (RLS also hides the data).
+  { label: 'Streaks', path: '/streaks', icon: Flame, group: 'Command Center', requiredRole: 'internal' },
 
   // Core - Main hierarchy entities
   { label: 'Clients', path: '/clients', icon: Users, group: 'Core' },

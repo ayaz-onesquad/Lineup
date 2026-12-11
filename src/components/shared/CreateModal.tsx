@@ -27,6 +27,7 @@ import { FinancialEntryForm } from '@/components/forms/FinancialEntryForm'
 import { CompetitorForm } from '@/components/forms/CompetitorForm'
 import { LeadAutomationForm } from '@/components/forms/LeadAutomationForm'
 import { DiscussionForm } from '@/components/forms/DiscussionForm'
+import { StreakForm } from '@/components/forms/StreakForm'
 
 // Entity type options for the dropdown selector
 const ENTITY_OPTIONS = [
@@ -41,6 +42,7 @@ const ENTITY_OPTIONS = [
   { value: 'discussion', label: 'Discussion' },
   { value: 'password', label: 'Password' },
   { value: 'company_document', label: 'Company Document (SOP / Protocol)' },
+  { value: 'streak', label: 'Streak (daily check-in)' },
   { value: 'financial_entry', label: 'Financial Entry' },
   { value: 'competitor', label: 'Competitor' },
   { value: 'lead_automation', label: 'Lead Automation' },
@@ -198,6 +200,9 @@ export function CreateModal() {
             <CompanyDocumentForm
               onSuccess={() => handleSuccess('Company Document')}
             />
+          )}
+          {selectedType === 'streak' && (
+            <StreakForm onSuccess={() => handleSuccess('Streak')} />
           )}
           {selectedType === 'financial_entry' && (
             <FinancialEntryForm
