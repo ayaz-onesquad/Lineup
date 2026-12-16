@@ -135,10 +135,22 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        // Streaks celebration (feedback FB-002): the flame pops in once.
+        "flame-pop": {
+          "0%": { transform: "scale(0.4) rotate(-8deg)", opacity: "0" },
+          "60%": { transform: "scale(1.15) rotate(4deg)", opacity: "1" },
+          "100%": { transform: "scale(1) rotate(0deg)", opacity: "1" },
+        },
+        "rise-in": {
+          from: { transform: "translateY(8px)", opacity: "0" },
+          to: { transform: "translateY(0)", opacity: "1" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "flame-pop": "flame-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both",
+        "rise-in": "rise-in 0.4s ease-out both",
       },
     },
   },
