@@ -40,15 +40,15 @@ const base: StreakEmailItem = {
 const opts = { appUrl: 'https://app.example.com/', replyEnabled: true }
 
 test('subjects lead with the count', () => {
-  assert.equal(buildSubject(base), 'Day 13 of Daily DriveCommand work - log today')
-  assert.equal(buildSubject({ ...base, current_count: 0 }), 'Day 1 of Daily DriveCommand work - log today')
-  assert.equal(buildSubject({ ...base, kind: 'last_call', minutes_left: 360 }), '6 hours left to save your 12-day streak')
+  assert.equal(buildSubject(base), 'Day 13 of Daily DriveCommand work: log today')
+  assert.equal(buildSubject({ ...base, current_count: 0 }), 'Day 1 of Daily DriveCommand work: log today')
+  assert.equal(buildSubject({ ...base, kind: 'last_call', minutes_left: 360 }), '6 hours left to save your 12 day streak')
   assert.equal(
     buildSubject({ ...base, kind: 'last_call', minutes_left: 90, current_count: 0 }),
     '1 hour 30 minutes left to log Daily DriveCommand work for Tue Dec 8'
   )
   assert.equal(buildSubject({ ...base, kind: 'nudge', nudge_from_name: 'Sam Lee' }), 'Sam Lee nudged you: log Daily DriveCommand work today')
-  assert.equal(buildSubject({ ...base, kind: 'milestone', milestone_value: 7 }), 'You reached a 7-day streak on Daily DriveCommand work')
+  assert.equal(buildSubject({ ...base, kind: 'milestone', milestone_value: 7 }), 'You reached a 7 day streak on Daily DriveCommand work')
   assert.equal(buildSubject({ ...base, kind: 'team_milestone', milestone_value: 30 }), 'Your team reached 30 days on Daily DriveCommand work')
   assert.ok(buildSubject({ ...base, kind: 'test' }).startsWith('[Test] '))
 })
@@ -68,7 +68,7 @@ test('reminder content: count, team status, deep link, reply line', () => {
   const e = buildEmail(base, opts)
   assert.match(e.text, /Your streak: 12 days\. Log today to make it 13\./)
   assert.match(e.text, /Team: 2 of 4 logged for Tue Dec 8\./)
-  assert.match(e.text, /Logging for Tue Dec 8 - closes in 10h 0m\./)
+  assert.match(e.text, /Logging for Tue Dec 8 closes in 10h 0m\./)
   assert.match(e.text, /https:\/\/app\.example\.com\/streaks\/s1\?log=1&day=d1/)
   assert.match(e.html, /href="https:\/\/app\.example\.com\/streaks\/s1\?log=1&amp;day=d1"/)
   assert.match(e.text, /Reply to this email with what you did to log it\./)
@@ -114,4 +114,53 @@ test('reply tokens: short, unambiguous, hashed, plus-addressed', async () => {
   assert.equal(replyAddress('not an address', a), null)
   assert.ok(wantsReplyToken('reminder') && wantsReplyToken('last_call'))
   assert.ok(!wantsReplyToken('test') && !wantsReplyToken('nudge'))
+})
+
+const teamDay: StreakEmailItem = {
+  ...base,
+  kind: 'team_day',
+  team_current_count: 3,
+  day_id: null,
+  notes_shared: true,
+  team_milestone_value: 3,
+  team_entries: [
+    { user_id: 'u1', name: 'Sam Lee', is_you: false, count: 5, completed_at: null,
+      notes: [{ html: '<p>Fixed <strong>login</strong> &amp; tests</p><ul><li>one</li><li>two</li></ul>', source: 'app' }] },
+    { user_id: 'u2', name: 'Ayaz', is_you: true, count: 3, completed_at: null,
+      notes: [{ html: '<p><script>alert(1)</script>Docs</p>', source: 'email' }] },
+  ],
+}
+
+test('team day summary: congratulations, day number, everyone\'s notes', () => {
+  assert.equal(buildSubject(teamDay), 'Congratulations, Day 3 done on Daily DriveCommand work')
+  const e = buildEmail(teamDay, opts)
+  assert.match(e.html, /Congratulations, Day 3/)
+  assert.match(e.text, /That makes 3 days in a row as a team\./)
+  assert.match(e.text, /3 day team milestone/)
+  assert.match(e.text, /Sam Lee \(5 day streak\)/)
+  assert.match(e.text, /Fixed login & tests\n\n?• one\n• two/)
+  assert.match(e.text, /Ayaz \(you\) \(3 day streak · logged by email\)/)
+  assert.doesNotMatch(e.html, /<script>/)
+  assert.doesNotMatch(e.html, /<strong>login/)
+  assert.doesNotMatch(e.text, /Reply to this email/)
+})
+
+test('team day summary without shared notes lists names only', () => {
+  const e = buildEmail({ ...teamDay, notes_shared: false, team_milestone_value: null }, opts)
+  assert.match(e.text, /visible to admins only/)
+  assert.doesNotMatch(e.text, /Fixed login/)
+  assert.match(e.text, /Sam Lee/)
+})
+
+test('long notes are trimmed with a link', () => {
+  const long = '<p>' + 'word '.repeat(600) + '</p>'
+  const e = buildEmail({ ...teamDay, team_entries: [{ ...teamDay.team_entries![0], notes: [{ html: long, source: 'app' }] }] }, opts)
+  assert.match(e.text, /…\nRead the rest in LineUp: https:\/\/app\.example\.com\/streaks\/s1/)
+})
+
+test('streak emails carry no dash separators', () => {
+  for (const kind of ['reminder', 'last_call', 'nudge', 'milestone', 'team_milestone', 'team_day'] as const) {
+    const e = buildEmail({ ...teamDay, kind, milestone_value: 7, nudge_from_name: 'Sam' }, opts)
+    assert.doesNotMatch(e.subject + '\n' + e.text, / [-–—] |^--$/m, kind)
+  }
 })

@@ -337,3 +337,6 @@ export const STREAK_MILESTONE_HELP =
   'Milestones are earned at 3, 7, 14, 30, 50, 100, 200 and 365 days in a row, then every 100 days. ' +
   'Logging (or a restored day) adds one to the count; a missed day resets it to zero. ' +
   'Once earned, a milestone is kept even if the count later resets. Each one brings an in-app celebration and an email.'
+
+/** The warm flame gradient (Tailwind classes) shared by every streak surface (feedback FB-002). */
+export const STREAK_GRADIENT = 'bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500'

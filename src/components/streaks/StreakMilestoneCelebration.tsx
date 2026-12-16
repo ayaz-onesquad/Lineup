@@ -9,7 +9,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { dayCount } from '@/lib/streaks'
+import { dayCount, STREAK_GRADIENT } from '@/lib/streaks'
+import { cn } from '@/lib/utils'
+import { StreakHeroNumber } from './StreakFlame'
 
 /**
  * Celebrates milestones the member earned but has not seen yet (spec 3.10),
@@ -29,15 +31,19 @@ export function StreakMilestoneCelebration() {
   return (
     <Dialog open onOpenChange={open => !open && markCelebrated.mutate(milestones.map(m => m.id))}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader className="items-center text-center">
-          <div className="mb-2 flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/15">
-            <Trophy className="h-8 w-8 text-amber-500" />
-          </div>
-          <DialogTitle className="text-2xl">{dayCount(top.milestone_value)} milestone!</DialogTitle>
-          <DialogDescription className="break-words">
-            You reached {dayCount(top.milestone_value)} in a row on “{top.streak_title}”. That badge is yours to keep.
+        <DialogHeader className="items-center space-y-0 pt-4 text-center">
+          <StreakHeroNumber value={top.milestone_value} label="days in a row" animate from={0} className="justify-center" />
+          <DialogTitle className="mt-5 text-2xl font-black motion-safe:animate-rise-in">
+            {dayCount(top.milestone_value)} milestone
+          </DialogTitle>
+          <DialogDescription className="mt-1 break-words motion-safe:animate-rise-in">
+            You reached {dayCount(top.milestone_value)} in a row on “{top.streak_title}”.
           </DialogDescription>
         </DialogHeader>
+        <div className="mx-auto flex items-center gap-2 rounded-full bg-amber-500/15 px-4 py-2 text-sm font-semibold text-amber-700 motion-safe:animate-rise-in dark:text-amber-300">
+          <Trophy className="h-4 w-4" />
+          Badge unlocked. It is yours to keep.
+        </div>
         {others.length > 0 && (
           <ul className="space-y-1 text-center text-sm text-muted-foreground">
             {others.map(m => (
@@ -48,7 +54,10 @@ export function StreakMilestoneCelebration() {
           </ul>
         )}
         <DialogFooter className="sm:justify-center">
-          <Button onClick={() => markCelebrated.mutate(milestones.map(m => m.id))} className="coarse:min-h-12">
+          <Button
+            onClick={() => markCelebrated.mutate(milestones.map(m => m.id))}
+            className={cn('border-0 font-bold text-white hover:opacity-90 coarse:min-h-12', STREAK_GRADIENT)}
+          >
             Keep it going
           </Button>
         </DialogFooter>

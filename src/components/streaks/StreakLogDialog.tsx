@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { format } from 'date-fns'
-import { Flame, Loader2, Lock, Mail, Pencil, Trash2, Trophy } from 'lucide-react'
+import { AlertTriangle, Loader2, Lock, Mail, PartyPopper, Pencil, Trash2, Trophy } from 'lucide-react'
 import { useMyStreakCheckIns, useNow, useStreakEntryMutations } from '@/hooks/useStreaks'
 import {
   Dialog,
@@ -34,8 +34,18 @@ import {
   streakPlainText,
   streakEntryTooLong,
   timeLeft,
+  STREAK_GRADIENT,
 } from '@/lib/streaks'
 import type { StreakCheckIn, StreakDay, StreakEntry, StreakLogEntryResult } from '@/types/database'
+import { FlameBubble, StreakHeroNumber, TeamProgress } from './StreakFlame'
+
+interface LoggedResult {
+  result: StreakLogEntryResult
+  /** True when this note completed the day (the count went up) */
+  firstOfDay: boolean
+}
+
+const ON_GRADIENT_BUBBLE = 'bg-none bg-white/20 shadow-none ring-2 ring-white/40'
 
 interface StreakLogDialogProps {
   streakId: string | null
@@ -54,7 +64,7 @@ interface StreakLogDialogProps {
 export function StreakLogDialog({ streakId, open, onOpenChange, initialDayId }: StreakLogDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto pt-12 sm:max-w-xl">
         {open && streakId && (
           <LogDialogBody streakId={streakId} initialDayId={initialDayId} onClose={() => onOpenChange(false)} />
         )}
@@ -75,7 +85,7 @@ function LogDialogBody({
   const { data: checkIns, isLoading } = useMyStreakCheckIns()
   const checkIn = checkIns?.find(c => c.streak.id === streakId)
   const now = useNow(15_000)
-  const [success, setSuccess] = useState<StreakLogEntryResult | null>(null)
+  const [success, setSuccess] = useState<LoggedResult | null>(null)
 
   if (isLoading) {
     return (
@@ -106,7 +116,7 @@ function LogDialogBody({
   }
 
   if (success) {
-    return <LogSuccess checkIn={checkIn} result={success} onAnother={() => setSuccess(null)} onClose={onClose} />
+    return <LogSuccess checkIn={checkIn} logged={success} onAnother={() => setSuccess(null)} onClose={onClose} />
   }
 
   return (
@@ -123,9 +133,9 @@ function LogForm({
   checkIn: StreakCheckIn
   now: Date
   initialDayId?: string | null
-  onLogged: (result: StreakLogEntryResult) => void
+  onLogged: (logged: LoggedResult) => void
 }) {
-  const { streak } = checkIn
+  const { streak, member } = checkIn
   const { logEntry } = useStreakEntryMutations()
   const days = checkIn.openDays.filter(d => isDayWindowOpen(d, now))
 
@@ -144,6 +154,7 @@ function LogForm({
   const tooLong = streakEntryTooLong(content)
   const dayEntries = day ? checkIn.entries.filter(e => e.streak_day_id === day.id) : []
   const inGrace = !!day && now.getTime() >= new Date(day.due_at).getTime()
+  const dayDone = !!day && day.status !== 'open'
 
   const submit = () => {
     if (tooShort || tooLong || logEntry.isPending) return
@@ -153,7 +164,7 @@ function LogForm({
         onSuccess: result => {
           setContent('')
           setEditorKey(k => k + 1)
-          onLogged(result)
+          onLogged({ result, firstOfDay: dayEntries.length === 0 })
         },
       }
     )
@@ -161,17 +172,36 @@ function LogForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="flex items-start gap-2 pr-6">
-          <Flame className="mt-0.5 h-5 w-5 shrink-0 text-orange-500" />
-          <span className="break-words">{streak.title}</span>
-        </DialogTitle>
-        <DialogDescription className={cn(inGrace && 'font-medium text-red-600 dark:text-red-400')}>
-          {day
-            ? `Logging for ${formatPeriodDate(day.period_date)} · closes in ${timeLeft(day.closes_at, now)}`
-            : 'Logging for today'}
-          {inGrace && ' (grace period)'}
+      <DialogHeader className={cn('space-y-0 rounded-xl p-4 text-left text-white sm:p-5', STREAK_GRADIENT)}>
+        <div className="flex items-center gap-3">
+          <FlameBubble size="md" className={ON_GRADIENT_BUBBLE} />
+          <div className="min-w-0">
+            <p className="line-clamp-2 break-words text-sm font-semibold text-orange-50" title={streak.title}>{streak.title}</p>
+            <DialogTitle className="text-2xl font-black leading-tight text-white sm:text-3xl">
+              {dayDone ? `Day ${member.current_count} is in` : `Day ${member.current_count + 1}`}
+            </DialogTitle>
+          </div>
+        </div>
+        <DialogDescription className="mt-3 flex flex-wrap items-center gap-2 text-sm text-orange-50">
+          <span>
+            {day
+              ? `Logging for ${formatPeriodDate(day.period_date)} · closes in ${timeLeft(day.closes_at, now)}`
+              : 'Logging for today'}
+          </span>
+          {inGrace && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold text-white">
+              <AlertTriangle className="h-3 w-3" /> Grace period
+            </span>
+          )}
         </DialogDescription>
+        {streak.today.total > 1 && (
+          <div className="mt-3 space-y-1.5">
+            <TeamProgress logged={streak.today.logged} total={streak.today.total} onDark />
+            <p className="text-xs font-medium text-orange-50">
+              Team today: {streak.today.logged} of {streak.today.total} logged
+            </p>
+          </div>
+        )}
       </DialogHeader>
 
       {days.length > 1 && (
@@ -215,7 +245,7 @@ function LogForm({
 
       <div className="space-y-1">
         <p className="text-sm font-medium">
-          {dayEntries.length > 0 ? 'Add another note' : 'What did you do today?'}
+          {dayEntries.length > 0 ? 'Add another note' : 'What did you get done today?'}
         </p>
         <RichTextEditor
           key={editorKey}
@@ -237,9 +267,13 @@ function LogForm({
       </div>
 
       <DialogFooter>
-        <Button onClick={submit} disabled={tooShort || tooLong || logEntry.isPending} className="w-full coarse:min-h-12 sm:w-auto">
+        <Button
+          onClick={submit}
+          disabled={tooShort || tooLong || logEntry.isPending}
+          className={cn('w-full border-0 font-bold text-white hover:opacity-90 coarse:min-h-12 sm:w-auto', STREAK_GRADIENT)}
+        >
           {logEntry.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {dayEntries.length > 0 ? 'Add note' : 'Log it'}
+          {dayEntries.length > 0 ? 'Add note' : `Log Day ${member.current_count + 1}`}
         </Button>
       </DialogFooter>
     </>
@@ -365,15 +399,16 @@ function EntryItem({
 
 function LogSuccess({
   checkIn,
-  result,
+  logged,
   onAnother,
   onClose,
 }: {
   checkIn: StreakCheckIn
-  result: StreakLogEntryResult
+  logged: LoggedResult
   onAnother: () => void
   onClose: () => void
 }) {
+  const { result, firstOfDay } = logged
   const { markCelebrated } = useStreakEntryMutations()
   const milestones = result.uncelebrated_milestones
   const top = milestones.length ? Math.max(...milestones.map(m => m.value)) : null
@@ -387,40 +422,59 @@ function LogSuccess({
     markSeen(milestones.map(m => m.id))
   }, [milestones, markSeen])
 
-  const { logged, total } = checkIn.streak.today
+  const { logged: teamLogged, total } = checkIn.streak.today
+  const wholeTeam = total > 1 && teamLogged >= total
+  const count = result.current_count
 
   return (
     <>
-      <DialogHeader className="items-center text-center">
-        <div
-          className={cn(
-            'mb-2 flex h-16 w-16 items-center justify-center rounded-full',
-            top ? 'bg-amber-500/15' : 'bg-orange-500/15'
-          )}
-        >
-          {top ? <Trophy className="h-8 w-8 text-amber-500" /> : <Flame className="h-8 w-8 text-orange-500" />}
-        </div>
-        <DialogTitle className="text-2xl">
-          {top ? `${dayCount(top)} milestone!` : `${dayCount(result.current_count)} streak`}
+      <DialogHeader className="items-center space-y-0 text-center">
+        <StreakHeroNumber
+          value={count}
+          label="day streak"
+          animate={firstOfDay}
+          className="justify-center"
+        />
+        <DialogTitle className="mt-5 text-2xl font-black motion-safe:animate-rise-in">
+          {top ? `${dayCount(top)} milestone` : firstOfDay ? `Day ${count} done` : 'Note added'}
         </DialogTitle>
-        <DialogDescription>
-          Logged for {formatPeriodDate(result.period_date)}.{' '}
-          {top
-            ? `Your streak is ${dayCount(result.current_count)}. That badge is yours to keep.`
-            : `Best: ${dayCount(result.best_count)}.`}
+        <DialogDescription className="mt-1 motion-safe:animate-rise-in">
+          Logged for {formatPeriodDate(result.period_date)}. Best: {dayCount(result.best_count)}.
         </DialogDescription>
       </DialogHeader>
-      {total > 1 && (
-        <p className="text-center text-sm text-muted-foreground">
-          Team today: {logged} of {total} logged
-        </p>
+
+      {top && (
+        <div className="mx-auto flex items-center gap-2 rounded-full bg-amber-500/15 px-4 py-2 text-sm font-semibold text-amber-700 motion-safe:animate-rise-in dark:text-amber-300">
+          <Trophy className="h-4 w-4" />
+          Badge unlocked. It is yours to keep.
+        </div>
       )}
+
+      {total > 1 && (
+        <div className="space-y-2 rounded-xl border border-orange-500/20 bg-orange-500/5 p-4 motion-safe:animate-rise-in">
+          {wholeTeam ? (
+            <p className="flex items-center gap-2 text-sm font-semibold text-orange-700 dark:text-orange-300">
+              <PartyPopper className="h-4 w-4 shrink-0" />
+              The whole team logged today. Everyone gets the day&apos;s summary by email.
+            </p>
+          ) : (
+            <p className="text-sm font-medium">
+              Team today: {teamLogged} of {total} logged
+            </p>
+          )}
+          <TeamProgress logged={teamLogged} total={total} />
+        </div>
+      )}
+
       <DialogFooter className="gap-2 sm:justify-center">
         <Button variant="outline" onClick={onAnother} className="coarse:min-h-12">
           Add another note
         </Button>
-        <Button onClick={onClose} className="coarse:min-h-12">
-          Done
+        <Button
+          onClick={onClose}
+          className={cn('border-0 font-bold text-white hover:opacity-90 coarse:min-h-12', STREAK_GRADIENT)}
+        >
+          Keep it going
         </Button>
       </DialogFooter>
     </>

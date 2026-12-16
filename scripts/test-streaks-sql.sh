@@ -17,6 +17,7 @@ MIGRATIONS=(
   077_streaks_functions.sql
   078_streaks_lifecycle_job.sql
   079_streaks_emails.sql 081_streaks_inbound_email.sql 082_streaks_hardening.sql
+  084_streaks_team_day_summary.sql
 )
 
 if [[ ! -x "$PG_BIN/initdb" ]]; then

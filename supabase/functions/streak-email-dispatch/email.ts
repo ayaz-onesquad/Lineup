@@ -1,8 +1,23 @@
 // Streak email content: subjects, HTML and plain text, plus reply tokens.
 // Pure (no Deno or network imports) so it runs under `node --test` too.
-// The look matches the app's existing notification templates (migration 072).
+// A bright streak look: flame header with the day number (feedback FB-002).
 
-export type StreakEmailKind = 'reminder' | 'last_call' | 'nudge' | 'milestone' | 'team_milestone' | 'test'
+export type StreakEmailKind = 'reminder' | 'last_call' | 'nudge' | 'milestone' | 'team_milestone' | 'test' | 'team_day'
+
+export interface TeamEntryNote {
+  html: string
+  source: 'app' | 'email' | string
+}
+
+// One member in a team day summary (migration 084).
+export interface TeamEntry {
+  user_id: string
+  name: string
+  is_you: boolean
+  count: number | null
+  completed_at: string | null
+  notes: TeamEntryNote[]
+}
 
 // One row as returned by public.streak_email_claim.
 export interface StreakEmailItem {
@@ -28,6 +43,10 @@ export interface StreakEmailItem {
   team_total: number | null
   nudge_from_name: string | null
   milestone_value: number | null
+  // team_day only (migration 084)
+  notes_shared?: boolean
+  team_entries?: TeamEntry[] | null
+  team_milestone_value?: number | null
 }
 
 export interface BuildOptions {
@@ -91,30 +110,75 @@ export function buildSubject(item: StreakEmailItem): string {
   const n = item.current_count ?? 0
   switch (item.kind) {
     case 'reminder':
-      return cleanSubject(`Day ${n + 1} of ${title} - log today`)
+      return cleanSubject(`Day ${n + 1} of ${title}: log today`)
     case 'test':
-      return cleanSubject(`[Test] Day ${n + 1} of ${title} - log today`)
+      return cleanSubject(`[Test] Day ${n + 1} of ${title}: log today`)
     case 'last_call': {
       const left = durationText(item.minutes_left ?? item.grace_minutes ?? 0)
       return cleanSubject(
-        n > 0 ? `${left} left to save your ${n}-day streak` : `${left} left to log ${title} for ${item.period_label ?? 'today'}`
+        n > 0 ? `${left} left to save your ${n} day streak` : `${left} left to log ${title} for ${item.period_label ?? 'today'}`
       )
     }
     case 'nudge':
       return cleanSubject(`${item.nudge_from_name ?? 'A teammate'} nudged you: log ${title} today`)
     case 'milestone':
-      return cleanSubject(`You reached a ${item.milestone_value}-day streak on ${title}`)
+      return cleanSubject(`You reached a ${item.milestone_value} day streak on ${title}`)
     case 'team_milestone':
       return cleanSubject(`Your team reached ${item.milestone_value} days on ${title}`)
+    case 'team_day':
+      return cleanSubject(`Congratulations, Day ${teamDay(item)} done on ${title}`)
   }
+}
+
+function teamDay(item: StreakEmailItem): number {
+  return Math.max(1, item.team_current_count ?? 1)
+}
+
+// ---------------------------------------------------------------------------
+// Notes: stored as sanitized Tiptap HTML. In email they become escaped plain
+// paragraphs, so nothing from a note can inject markup.
+// ---------------------------------------------------------------------------
+const NOTE_EMAIL_LIMIT = 1500
+
+export function noteToText(html: string): string {
+  return String(html ?? '')
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '\n• ')
+    .replace(/<\/(p|div|h[1-6]|blockquote|ul|ol)>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** A member's notes for the day as plain text, trimmed for email. */
+export function memberNoteText(notes: TeamEntryNote[]): { text: string; trimmed: boolean } {
+  const full = notes.map(n => noteToText(n.html)).filter(Boolean).join('\n\n')
+  if (full.length <= NOTE_EMAIL_LIMIT) return { text: full, trimmed: false }
+  const cut = full.slice(0, NOTE_EMAIL_LIMIT)
+  const at = Math.max(cut.lastIndexOf(' '), NOTE_EMAIL_LIMIT - 40)
+  return { text: `${cut.slice(0, at).trimEnd()}…`, trimmed: true }
 }
 
 interface Content {
   heading: string
+  hero: { value: string; label: string } | null
   lines: string[] // plain text; escaped when rendered
+  sections: EmailSection[]
   button: { label: string; url: string } | null
   replyLine: boolean
   footer: string
+}
+
+function streakHero(n: number): { value: string; label: string } | null {
+  return n > 0 ? { value: String(n), label: 'day streak' } : null
 }
 
 function content(item: StreakEmailItem, opts: BuildOptions): Content {
@@ -127,8 +191,9 @@ function content(item: StreakEmailItem, opts: BuildOptions): Content {
       : null
   const windowLine =
     item.day_id && item.period_label && item.minutes_left !== null
-      ? `Logging for ${item.period_label} - closes in ${shortDuration(item.minutes_left)}.`
+      ? `Logging for ${item.period_label} closes in ${shortDuration(item.minutes_left)}.`
       : null
+  const none = { hero: null, sections: [] as EmailSection[] }
 
   switch (item.kind) {
     case 'reminder':
@@ -146,7 +211,9 @@ function content(item: StreakEmailItem, opts: BuildOptions): Content {
       if (teamLine) lines.push(teamLine)
       if (windowLine) lines.push(windowLine)
       return {
-        heading: isLast ? 'Last call' : `Day ${n + 1} - log today`,
+        ...none,
+        heading: isLast ? 'Last call' : n > 0 ? `Day ${n + 1} is waiting` : 'Day 1 starts today',
+        hero: streakHero(n),
         lines,
         button: { label: item.day_id ? `Log ${item.period_label ?? 'today'}` : 'Open the streak', url: logUrl(item, opts.appUrl) },
         replyLine: opts.replyEnabled && item.kind !== 'test',
@@ -159,7 +226,9 @@ function content(item: StreakEmailItem, opts: BuildOptions): Content {
       if (teamLine) lines.push(teamLine)
       if (windowLine) lines.push(windowLine)
       return {
+        ...none,
         heading: 'You were nudged',
+        hero: streakHero(n),
         lines,
         button: { label: 'Log today', url: logUrl(item, opts.appUrl) },
         replyLine: false,
@@ -169,7 +238,9 @@ function content(item: StreakEmailItem, opts: BuildOptions): Content {
       lines.push(`You logged ${item.streak_title} ${plural(item.milestone_value ?? 0, 'day')} in a row.`)
       if (item.best_count > (item.milestone_value ?? 0)) lines.push(`Your best: ${plural(item.best_count, 'day')}.`)
       return {
-        heading: `${item.milestone_value}-day streak`,
+        ...none,
+        heading: 'Milestone reached',
+        hero: { value: String(item.milestone_value ?? 0), label: 'day streak' },
         lines,
         button: { label: 'See the streak', url: streakUrl(item, opts.appUrl) },
         replyLine: false,
@@ -178,12 +249,46 @@ function content(item: StreakEmailItem, opts: BuildOptions): Content {
     case 'team_milestone':
       lines.push(`Your team kept ${item.streak_title} going for ${plural(item.milestone_value ?? 0, 'day')} in a row.`)
       return {
-        heading: `Team: ${item.milestone_value} days`,
+        ...none,
+        heading: 'Team milestone',
+        hero: { value: String(item.milestone_value ?? 0), label: 'days as a team' },
         lines,
         button: { label: 'See the streak', url: streakUrl(item, opts.appUrl) },
         replyLine: false,
         footer: footerMember,
       }
+    case 'team_day': {
+      const day = teamDay(item)
+      const entries = item.team_entries ?? []
+      lines.push(
+        `Everyone on ${item.streak_title} logged ${item.period_label ?? 'today'}. ` +
+          (day > 1 ? `That makes ${plural(day, 'day')} in a row as a team.` : 'Day one of your team streak is in the books.')
+      )
+      if (item.team_milestone_value) lines.push(`That is a ${item.team_milestone_value} day team milestone. Well done, all of you.`)
+      if (!item.notes_shared) lines.push('Notes on this streak are visible to admins only, so they are not included here.')
+      const sections: EmailSection[] = entries.map(e => {
+        const note = item.notes_shared ? memberNoteText(e.notes ?? []) : { text: '', trimmed: false }
+        const viaEmail = (e.notes ?? []).some(x => x.source === 'email')
+        const meta = [`${Math.max(0, e.count ?? 0)} day streak`, viaEmail ? 'logged by email' : null]
+          .filter(Boolean)
+          .join(' · ')
+        return {
+          title: e.is_you ? `${e.name} (you)` : e.name,
+          meta,
+          body: note.text,
+          more: note.trimmed ? { label: 'Read the rest in LineUp', url: streakUrl(item, opts.appUrl) } : null,
+        }
+      })
+      return {
+        heading: `Congratulations, Day ${day}`,
+        hero: { value: String(day), label: day === 1 ? 'team day' : 'team days in a row' },
+        lines,
+        sections,
+        button: { label: 'See the streak', url: streakUrl(item, opts.appUrl) },
+        replyLine: false,
+        footer: `You get this because you are a member of ${item.streak_title} in LineUp and everyone logged for the day.`,
+      }
+    }
   }
 }
 
@@ -194,8 +299,10 @@ export function buildEmail(item: StreakEmailItem, opts: BuildOptions): BuiltEmai
     subject,
     eyebrow: item.streak_title,
     heading: c.heading,
+    hero: c.hero,
     greeting: item.first_name ? `Hi ${item.first_name},` : 'Hi,',
     lines: c.lines,
+    sections: c.sections,
     button: c.button,
     strongLine: c.replyLine ? 'Reply to this email with what you did to log it.' : null,
     footer: c.footer,
@@ -203,29 +310,79 @@ export function buildEmail(item: StreakEmailItem, opts: BuildOptions): BuiltEmai
   return { subject, html, text }
 }
 
+export interface EmailSection {
+  title: string
+  meta: string
+  /** Plain text; escaped and split into paragraphs here */
+  body: string
+  more: { label: string; url: string } | null
+}
+
 export interface EmailLayoutParts {
   subject: string
   /** Small line above the heading (the streak title) */
   eyebrow: string
   heading: string
+  /** Big flame and number at the top, e.g. 12 / "day streak" */
+  hero?: { value: string; label: string } | null
+  /** 'streak' is the bright flame header; 'neutral' is for problems */
+  tone?: 'streak' | 'neutral'
   greeting: string
   /** Plain text paragraphs; escaped here */
   lines: string[]
+  /** Cards under the paragraphs (the team summary's notes) */
+  sections?: EmailSection[]
   button: { label: string; url: string } | null
   /** Optional bold closing line */
   strongLine: string | null
   footer: string
 }
 
-/** The LineUp streak email look (migration 072 template), as HTML and plain text. */
+const FLAME = '🔥'
+const ORANGE = '#ea580c'
+
+function paragraphsHtml(text: string, style: string): string {
+  return text
+    .split(/\n{2,}|\n(?=• )/)
+    .map(p => p.trim())
+    .filter(Boolean)
+    .map(p => `<p style="${style}">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('\n')
+}
+
+/** The LineUp Streaks email look: a bright flame header, as HTML and plain text. */
 export function emailLayout(p: EmailLayoutParts): { html: string; text: string } {
+  const neutral = p.tone === 'neutral'
+  const headerBg = neutral
+    ? 'background-color: #3f3f46;'
+    : `background-color: ${ORANGE}; background-image: linear-gradient(135deg, #fb923c 0%, #ea580c 55%, #e11d48 100%);`
+  const accent = neutral ? '#3f3f46' : ORANGE
   const paragraphs = [p.greeting, ...p.lines]
-    .map(l => `<p style="margin: 0 0 14px; color: #3f3f46; font-size: 15px; line-height: 1.5;">${escapeHtml(l)}</p>`)
+    .map(l => `<p style="margin: 0 0 14px; color: #3f3f46; font-size: 15px; line-height: 1.55;">${escapeHtml(l)}</p>`)
+    .join('\n')
+  const hero = p.hero
+    ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 18px 0 4px;"><tr>
+<td style="font-size: 44px; line-height: 1; padding-right: 12px; vertical-align: middle;">${FLAME}</td>
+<td style="vertical-align: middle;">
+<p style="margin: 0; color: #ffffff; font-size: 52px; line-height: 1; font-weight: 800; letter-spacing: -1px;">${escapeHtml(p.hero.value)}</p>
+<p style="margin: 4px 0 0; color: #ffedd5; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px;">${escapeHtml(p.hero.label)}</p>
+</td></tr></table>`
+    : ''
+  const sections = (p.sections ?? [])
+    .map(
+      s => `<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin: 0 0 12px; background-color: #fff7ed; border-left: 4px solid #fb923c; border-radius: 8px;">
+<tr><td style="padding: 16px 18px;">
+<p style="margin: 0; color: #18181b; font-size: 15px; font-weight: 700;">${FLAME} ${escapeHtml(s.title)}</p>
+${s.meta ? `<p style="margin: 2px 0 0; color: #9a3412; font-size: 12px; font-weight: 600;">${escapeHtml(s.meta)}</p>` : ''}
+${s.body ? `<div style="margin-top: 10px;">${paragraphsHtml(s.body, 'margin: 0 0 8px; color: #3f3f46; font-size: 14px; line-height: 1.55;')}</div>` : ''}
+${s.more ? `<p style="margin: 6px 0 0;"><a href="${escapeHtml(s.more.url)}" style="color: ${ORANGE}; font-size: 13px; font-weight: 600;">${escapeHtml(s.more.label)}</a></p>` : ''}
+</td></tr></table>`
+    )
     .join('\n')
   const button = p.button
     ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-top: 24px;">
-<tr><td style="background-color: #0f62fe; border-radius: 6px;">
-<a href="${escapeHtml(p.button.url)}" style="display: inline-block; padding: 12px 24px; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 600;">${escapeHtml(p.button.label)}</a>
+<tr><td style="background-color: ${accent}; border-radius: 999px;">
+<a href="${escapeHtml(p.button.url)}" style="display: inline-block; padding: 13px 28px; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700;">${escapeHtml(p.button.label)}</a>
 </td></tr></table>`
     : ''
   const strong = p.strongLine
@@ -235,21 +392,23 @@ export function emailLayout(p: EmailLayoutParts): { html: string; text: string }
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${escapeHtml(p.subject)}</title></head>
-<body style="margin: 0; padding: 0; background-color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
-<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #f4f4f5;">
-<tr><td style="padding: 40px 20px;">
-<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="600" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden;">
-<tr><td style="background-color: #0f62fe; padding: 28px 40px;">
-<p style="margin: 0; color: #dbe7ff; font-size: 14px; font-weight: 600;">${escapeHtml(p.eyebrow)}</p>
-<h1 style="margin: 6px 0 0; color: #ffffff; font-size: 24px; font-weight: 600;">${escapeHtml(p.heading)}</h1>
+<body style="margin: 0; padding: 0; background-color: #fff7ed; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #fff7ed;">
+<tr><td style="padding: 32px 16px;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="600" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden;">
+<tr><td style="${headerBg} padding: 28px 36px 30px;">
+<p style="margin: 0; color: #ffedd5; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px;">${escapeHtml(p.eyebrow)}</p>
+${hero}
+<h1 style="margin: 10px 0 0; color: #ffffff; font-size: 26px; line-height: 1.2; font-weight: 800;">${escapeHtml(p.heading)}</h1>
 </td></tr>
-<tr><td style="padding: 32px 40px;">
+<tr><td style="padding: 30px 36px;">
 ${paragraphs}
+${sections ? `<div style="margin-top: 18px;">${sections}</div>` : ''}
 ${button}
 ${strong}
 </td></tr>
-<tr><td style="padding: 20px 40px; background-color: #fafafa; border-top: 1px solid #e4e4e7;">
-<p style="margin: 0; color: #71717a; font-size: 13px;">${escapeHtml(p.footer)}</p>
+<tr><td style="padding: 18px 36px; background-color: #fafafa; border-top: 1px solid #f4f4f5;">
+<p style="margin: 0; color: #71717a; font-size: 12px; line-height: 1.5;">${escapeHtml(p.footer)}</p>
 </td></tr>
 </table>
 </td></tr>
@@ -257,14 +416,21 @@ ${strong}
 </body>
 </html>`
 
+  const sectionText = (p.sections ?? []).flatMap(s => [
+    `${FLAME} ${s.title}${s.meta ? ` (${s.meta})` : ''}`,
+    ...(s.body ? [s.body] : []),
+    ...(s.more ? [`${s.more.label}: ${s.more.url}`] : []),
+    '',
+  ])
   const text = [
+    ...(p.hero ? [`${FLAME} ${p.hero.value} ${p.hero.label}`, ''] : []),
     p.greeting,
     '',
     ...p.lines,
     '',
+    ...sectionText,
     ...(p.button ? [`${p.button.label}: ${p.button.url}`, ''] : []),
     ...(p.strongLine ? [p.strongLine, ''] : []),
-    '--',
     p.footer,
   ].join('\n')
 

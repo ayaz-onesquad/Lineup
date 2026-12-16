@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -33,6 +33,7 @@ import {
 import { StreakReviewSection } from '@/components/streaks/StreakReviewSection'
 import { useTenantUsers } from '@/hooks/useTenant'
 import { StreakLogDialog } from '@/components/streaks/StreakLogDialog'
+import { StreakHeroNumber, TeamProgress } from '@/components/streaks/StreakFlame'
 import { StreakMemberSheet } from '@/components/streaks/StreakMemberSheet'
 import { useAuthStore } from '@/stores'
 import { Button } from '@/components/ui/button'
@@ -79,6 +80,7 @@ import {
   effectiveReminderTime,
   formatGrace,
   formatReminderTime,
+  dayCount,
   streakCode,
   streakStatusLabel,
   streakVisibilityLabel,
@@ -86,6 +88,7 @@ import {
   completionRate,
   nextStreakMilestone,
   STREAK_MILESTONE_HELP,
+  STREAK_GRADIENT,
 } from '@/lib/streaks'
 import type { StreakMemberWithProfile, StreakReview, StreakVisibility, StreakWithSummary } from '@/types/database'
 
@@ -268,8 +271,11 @@ export function StreakDetailPage() {
           {!isEditing ? (
             <>
               {myMembership && streak.status === 'active' && (
-                <Button onClick={() => setLogOpen(true)} className="flex-1 sm:flex-none">
-                  <Flame className="mr-2 h-4 w-4" />
+                <Button
+                  onClick={() => setLogOpen(true)}
+                  className={cn('flex-1 border-0 font-bold text-white hover:opacity-90 sm:flex-none', STREAK_GRADIENT)}
+                >
+                  <Flame className="mr-2 h-4 w-4 fill-white/80" />
                   Log today
                 </Button>
               )}
@@ -344,27 +350,47 @@ export function StreakDetailPage() {
         </Alert>
       )}
 
-      {/* Headline numbers */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Team streak"
-          value={streak.team_current_count}
-          hint={`Best ${streak.team_best_count} · counts a day at ${streak.team_threshold_pct}%`}
-          icon={Users}
-        />
-        <StatCard
-          label="Logged today"
-          value={`${streak.today.logged} of ${streak.today.total}`}
-          hint={streak.status === 'active' ? 'Members whose current day is done' : 'Not running'}
-          icon={Flame}
-        />
-        <StatCard
-          label="Your streak"
-          value={myMembership ? myMembership.current_count : '—'}
-          hint={myMembership ? `Best ${myMembership.best_count}` : 'You are not a member'}
-          icon={Trophy}
-        />
-      </div>
+      {/* Headline numbers: the streak hero (feedback FB-002) */}
+      <Card className="overflow-hidden border-0">
+        <div className={cn('p-5 text-white md:p-6', STREAK_GRADIENT)}>
+          <div className="flex flex-col gap-5">
+            <div className="min-w-0">
+              <p className="mb-3 text-xs font-bold uppercase tracking-[0.15em] text-orange-50">
+                {myMembership ? 'Your streak' : 'Team streak'}
+              </p>
+              <StreakHeroNumber
+                value={myMembership ? myMembership.current_count : streak.team_current_count}
+                label={myMembership ? 'day streak' : 'team days in a row'}
+                onDark
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <HeroTile
+                icon={Users}
+                label="Team streak"
+                value={dayCount(streak.team_current_count)}
+                hint={`Best ${streak.team_best_count} · counts at ${streak.team_threshold_pct}%`}
+              />
+              <HeroTile
+                icon={Flame}
+                label="Logged today"
+                value={`${streak.today.logged} of ${streak.today.total}`}
+                hint={streak.status === 'active' ? undefined : 'Not running'}
+              >
+                {streak.status === 'active' && (
+                  <TeamProgress logged={streak.today.logged} total={streak.today.total} onDark />
+                )}
+              </HeroTile>
+              <HeroTile
+                icon={Trophy}
+                label="Your best"
+                value={myMembership ? dayCount(myMembership.best_count) : 'Not joined'}
+                hint={myMembership ? undefined : 'You are not a member of this streak'}
+              />
+            </div>
+          </div>
+        </div>
+      </Card>
 
       <MembersCard streak={streak} review={review} />
 
@@ -516,28 +542,29 @@ export function StreakDetailPage() {
   )
 }
 
-function StatCard({
+function HeroTile({
   label,
   value,
   hint,
   icon: Icon,
+  children,
 }: {
   label: string
-  value: string | number
-  hint: string
+  value: string
+  hint?: string
   icon: typeof Flame
+  children?: ReactNode
 }) {
   return (
-    <Card>
-      <CardContent className="flex items-start justify-between gap-3 pt-6">
-        <div className="min-w-0">
-          <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{value}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-        </div>
-        <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
-      </CardContent>
-    </Card>
+    <div className="min-w-0 space-y-2 rounded-xl bg-white/15 p-3 ring-1 ring-inset ring-white/20">
+      <p className="flex min-w-0 items-center gap-1.5 break-words text-xs font-semibold text-orange-50">
+        <Icon className="h-3.5 w-3.5" aria-hidden />
+        {label}
+      </p>
+      <p className="text-xl font-extrabold tabular-nums">{value}</p>
+      {children}
+      {hint && <p className="text-xs text-orange-50">{hint}</p>}
+    </div>
   )
 }
 

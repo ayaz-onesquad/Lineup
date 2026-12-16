@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, Flame, Hourglass, Plus, Users } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Hourglass, Plus, Trophy, Users } from 'lucide-react'
 import { useMyStreakCheckIns, useNow, useStreakPermissions } from '@/hooks/useStreaks'
 import { useUIStore } from '@/stores'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,13 +17,16 @@ import {
   deriveDayState,
   effectiveReminderTime,
   isDayWindowOpen,
+  STREAK_GRADIENT,
 } from '@/lib/streaks'
 import type { StreakCheckIn, StreakDayUiState } from '@/types/database'
 import { StreakLogDialog } from './StreakLogDialog'
+import { FlameBubble, TeamProgress } from './StreakFlame'
 
 const ROW_URGENCY: Partial<Record<StreakDayUiState, string>> = {
   at_risk: 'border-amber-500/60 bg-amber-500/5',
   in_grace: 'border-red-500/60 bg-red-500/5',
+  done: 'border-orange-500/30 bg-orange-500/5',
 }
 
 /**
@@ -46,10 +49,10 @@ export function MyStreaksCard() {
       <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-3">
         <div className="min-w-0">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Flame className="h-5 w-5 text-orange-500" />
+            <FlameBubble size="md" className="h-8 w-8 [&>svg]:h-4 [&>svg]:w-4" />
             My Streaks
           </CardTitle>
-          <CardDescription>Post what you did today to keep each streak alive.</CardDescription>
+          <CardDescription>Post what you got done today to keep each flame lit.</CardDescription>
         </div>
         <Button variant="ghost" size="sm" asChild className="shrink-0 coarse:min-h-11">
           <Link to="/streaks">View all</Link>
@@ -103,15 +106,8 @@ function StreakRow({ checkIn, now, onLog }: { checkIn: StreakCheckIn; now: Date;
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <div
-          className={cn(
-            'flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-full',
-            done ? 'bg-orange-500/15 text-orange-600' : 'bg-muted text-muted-foreground'
-          )}
-          aria-label={`${dayCount(member.current_count)} streak`}
-        >
-          <span className="text-lg font-bold leading-none tabular-nums">{member.current_count}</span>
-          <span className="text-[10px] leading-none">{member.current_count === 1 ? 'day' : 'days'}</span>
+        <div aria-label={`${dayCount(member.current_count)} streak${done ? ', logged today' : ''}`} role="img">
+          <FlameBubble size="sm" value={member.current_count} lit={done} />
         </div>
         <div className="min-w-0 flex-1">
           <Link to={`/streaks/${streak.id}`} className="block break-words font-medium hover:underline">
@@ -134,11 +130,20 @@ function StreakRow({ checkIn, now, onLog }: { checkIn: StreakCheckIn; now: Date;
               </span>
             )}
             {topMilestone && (
-              <Badge variant="secondary" className="text-xs" title={`Milestones: ${checkIn.milestones.join(', ')} days`}>
-                🏆 {topMilestone}
+              <Badge
+                variant="secondary"
+                className="gap-1 bg-amber-500/15 text-xs text-amber-700 dark:text-amber-300"
+                title={`Milestones: ${checkIn.milestones.join(', ')} days`}
+              >
+                <Trophy className="h-3 w-3" /> {topMilestone}
               </Badge>
             )}
           </div>
+          {streak.today.total > 1 && (
+            <div className="mt-2 max-w-xs">
+              <TeamProgress logged={streak.today.logged} total={streak.today.total} />
+            </div>
+          )}
         </div>
       </div>
       <Button
@@ -146,10 +151,11 @@ function StreakRow({ checkIn, now, onLog }: { checkIn: StreakCheckIn; now: Date;
         variant={done ? 'outline' : 'default'}
         className={cn(
           'w-full shrink-0 coarse:min-h-12 sm:w-auto',
+          !done && state !== 'in_grace' && cn('border-0 font-bold text-white hover:opacity-90', STREAK_GRADIENT),
           state === 'in_grace' && 'bg-red-600 text-white hover:bg-red-700'
         )}
       >
-        {done ? 'Add note' : state === 'in_grace' ? 'Log yesterday' : 'Log today'}
+        {done ? 'Add note' : state === 'in_grace' ? 'Log yesterday' : `Log Day ${member.current_count + 1}`}
       </Button>
     </li>
   )
